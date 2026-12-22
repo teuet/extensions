@@ -8,6 +8,11 @@ this example, set `PAIRED_MESSAGES` to a private JSON snapshot with
 message IDs to objects with `sender`, `at` (ISO 8601 with timezone), and
 `text`. The chat agent should have read access only.
 
+Fill the store from the chat host's own record of who composed each
+message. Do not verify against an agent's session transcript: it cannot
+tell a person's input from a message that another agent forwarded, so an
+agent could approve in the owner's name.
+
 Save this as `verify.py` in the private service directory. With `python`
 set to the interpreter and `listen` set to the listener address, run:
 
