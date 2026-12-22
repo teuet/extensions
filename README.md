@@ -3,7 +3,10 @@
 This is a public index of recipes for [teuet](https://github.com/teuet/teuet),
 an open source supervisor for coding agents. The recipes use teuet's extension
 contracts to connect a private push service, answer an Ask from a phone,
-relay a chat message, or write a scheduled brief.
+relay a chat message, or write a scheduled brief. Two publishers in this
+repository hand finished work to GitHub: commits as a
+[pull request](recipes/github-pull-request.md), and files as a
+[draft release](recipes/github-release.md).
 
 Nothing is installed automatically. Review each recipe and its declared
 permissions before enabling it. Keep credentials, destinations, and state

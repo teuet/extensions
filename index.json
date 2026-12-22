@@ -52,7 +52,7 @@
     {
       "name": "github-pull-request",
       "repo": "https://github.com/teuet/teuet",
-      "ref": "41a17c4af2d0a34acec13c8bb733c9ae582edbc8",
+      "ref": "0b1ee111bcd817c556ef5ed985faf141e6221653",
       "maintainer": "teuet",
       "license": "Apache-2.0",
       "contracts": ["publisher 1.0"],
@@ -60,6 +60,18 @@
       "permissions": ["read and write contents of the configured GitHub repository", "read and write pull requests in the configured GitHub repository"],
       "status": "experimental",
       "recipe": "recipes/github-pull-request.md"
+    },
+    {
+      "name": "github-release",
+      "repo": "https://github.com/teuet/teuet",
+      "ref": "0b1ee111bcd817c556ef5ed985faf141e6221653",
+      "maintainer": "teuet",
+      "license": "Apache-2.0",
+      "contracts": ["publisher 1.0"],
+      "tested_releases": [],
+      "permissions": ["read and write contents and releases of the configured GitHub repository"],
+      "status": "experimental",
+      "recipe": "recipes/github-release.md"
     }
   ]
 }
