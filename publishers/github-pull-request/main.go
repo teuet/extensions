@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const handshake = `{"kind":"publisher","contract_version":"1.0","capabilities":["publish","query","withdraw"]}`
+const handshake = `{"kind":"publisher","contract_version":"1.0","capabilities":["publish","query","withdraw"],"deliveries":["commit"]}`
 
 var (
 	targetPattern = regexp.MustCompile(`^([a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*)/([a-zA-Z0-9_.-]+):(.+)$`)
@@ -27,14 +27,23 @@ var (
 )
 
 type request struct {
-	Op          string `json:"op"`
-	ID          string `json:"op_id"`
-	Target      string `json:"target"`
-	Repository  string `json:"repository"`
-	Commit      string `json:"commit"`
-	Base        string `json:"base"`
-	DeliverySHA string `json:"delivery_sha256"`
-	ExternalRef string `json:"external_ref"`
+	Op          string    `json:"op"`
+	ID          string    `json:"op_id"`
+	Target      string    `json:"target"`
+	Delivery    *delivery `json:"delivery,omitempty"`
+	Repository  string    `json:"repository,omitempty"`
+	ExternalRef string    `json:"external_ref,omitempty"`
+}
+
+type delivery struct {
+	SHA256 string  `json:"sha256"`
+	Commit *commit `json:"commit,omitempty"`
+}
+
+type commit struct {
+	Repository string `json:"repository"`
+	ID         string `json:"id"`
+	Base       string `json:"base"`
 }
 
 type reply struct {
@@ -71,7 +80,7 @@ type pull struct {
 
 type publisher struct {
 	request
-	repo, branch, head string
+	repo, branch, head, commit string
 }
 
 func main() {
@@ -104,9 +113,12 @@ func handle(req request) (reply, *failure) {
 	}
 	switch req.Op {
 	case "publish":
-		if req.Repository == "" || !commitID.MatchString(req.Commit) || !commitID.MatchString(req.Base) || !digest.MatchString(req.DeliverySHA) {
-			return reply{}, invalid("repository, commit, base and delivery_sha256 must be valid")
+		d := req.Delivery
+		if d == nil || d.Commit == nil || !digest.MatchString(d.SHA256) || d.Commit.Repository == "" ||
+			!commitID.MatchString(d.Commit.ID) || !commitID.MatchString(d.Commit.Base) {
+			return reply{}, invalid("delivery needs a sha256 and a commit with repository, id and base")
 		}
+		p.Repository, p.commit = d.Commit.Repository, d.Commit.ID
 		return p.publish()
 	case "query", "withdraw":
 		if req.Op == "query" && req.Repository == "" || req.Op == "withdraw" && req.ExternalRef == "" {
@@ -119,7 +131,11 @@ func handle(req request) (reply, *failure) {
 		if req.Op == "withdraw" {
 			return p.withdraw(pr)
 		}
-		return p.describe(pr)
+		result, problem := p.describe(pr)
+		if problem == nil && result.State == "submitted" {
+			result.ObservedCommit, problem = p.observe()
+		}
+		return result, problem
 	}
 	return reply{}, invalid("unknown operation")
 }
@@ -203,15 +219,37 @@ func (p publisher) merged(pr *pull) (reply, *failure) {
 	if !commitID.MatchString(pr.MergeID) {
 		return reply{}, transient("GitHub returned invalid merge information")
 	}
-	// A source-only refspec and an empty refmap fetch objects without updating refs.
-	if _, problem := p.git("fetch", "--no-tags", "--no-prune", "--no-prune-tags", "--no-write-fetch-head", "--no-recurse-submodules",
-		"--refmap=", p.remote(), "refs/heads/"+p.branch); problem != nil {
+	if problem := p.fetch(p.branch, pr.MergeID); problem != nil {
 		return reply{}, problem
 	}
-	if kind, problem := p.git("cat-file", "-t", pr.MergeID); problem != nil || strings.TrimSpace(kind) != "commit" {
-		return reply{}, transient("merge commit is unavailable after fetching the base branch")
+	return reply{State: "committed", ExternalRef: pr.URL, ResultRef: pr.MergeID, ObservedCommit: pr.MergeID}, nil
+}
+
+// observe returns the commit an open pull request holds now. It asks Git instead of the API,
+// whose answer can still name the commit from before the last push.
+func (p publisher) observe() (string, *failure) {
+	refs, problem := p.git("ls-remote", p.remote(), "refs/heads/"+p.head)
+	if problem != nil {
+		return "", problem
 	}
-	return reply{State: "committed", ExternalRef: pr.URL, ResultRef: pr.URL, ObservedCommit: pr.MergeID}, nil
+	id, _, _ := strings.Cut(refs, "\t")
+	if !commitID.MatchString(id) {
+		return "", transient("the pull request branch is unavailable")
+	}
+	return id, p.fetch(p.head, id)
+}
+
+// fetch gets a commit on a branch of the target. A source-only refspec and an empty refmap
+// fetch objects without updating refs.
+func (p publisher) fetch(branch, id string) *failure {
+	if _, problem := p.git("fetch", "--no-tags", "--no-prune", "--no-prune-tags", "--no-write-fetch-head", "--no-recurse-submodules",
+		"--refmap=", p.remote(), "refs/heads/"+branch); problem != nil {
+		return problem
+	}
+	if kind, problem := p.git("cat-file", "-t", id); problem != nil || strings.TrimSpace(kind) != "commit" {
+		return transient("the commit is unavailable after fetching its branch")
+	}
+	return nil
 }
 
 func (p publisher) publish() (reply, *failure) {
@@ -222,7 +260,7 @@ func (p publisher) publish() (reply, *failure) {
 	if pr != nil {
 		return p.update(pr)
 	}
-	raw, problem := p.git("show", "-s", "--no-notes", "--no-show-signature", "--format=%s%x00%B", p.Commit, "--")
+	raw, problem := p.git("show", "-s", "--no-notes", "--no-show-signature", "--format=%s%x00%B", p.commit, "--")
 	if problem != nil {
 		return reply{}, problem
 	}
@@ -231,7 +269,7 @@ func (p publisher) publish() (reply, *failure) {
 		return reply{}, invalid("cannot read commit message")
 	}
 	if strings.TrimSpace(title) == "" {
-		title = p.Commit
+		title = p.commit
 	}
 	if problem := p.push(""); problem != nil {
 		return reply{}, problem
@@ -257,7 +295,7 @@ func (p publisher) publish() (reply, *failure) {
 
 func (p publisher) update(pr *pull) (reply, *failure) {
 	result, problem := p.describe(pr)
-	if problem == nil && result.State == "submitted" && pr.Head.SHA != p.Commit {
+	if problem == nil && result.State == "submitted" && pr.Head.SHA != p.commit {
 		if kind, problem := p.git("cat-file", "-t", pr.Head.SHA); problem != nil || strings.TrimSpace(kind) != "commit" {
 			return reply{}, invalid("somebody else changed the pull request branch")
 		}
@@ -269,7 +307,7 @@ func (p publisher) update(pr *pull) (reply, *failure) {
 func (p publisher) push(expected string) *failure {
 	ref := "refs/heads/" + p.head
 	_, problem := p.git("push", "--no-follow-tags", "--recurse-submodules=no",
-		"--force-with-lease="+ref+":"+expected, p.remote(), p.Commit+":"+ref)
+		"--force-with-lease="+ref+":"+expected, p.remote(), p.commit+":"+ref)
 	return problem
 }
 

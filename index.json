@@ -52,7 +52,7 @@
     {
       "name": "github-pull-request",
       "repo": "https://github.com/teuet/teuet",
-      "ref": "efb1dc693b787e628822e13ee7783e3841dd89e4",
+      "ref": "41a17c4af2d0a34acec13c8bb733c9ae582edbc8",
       "maintainer": "teuet",
       "license": "Apache-2.0",
       "contracts": ["publisher 1.0"],

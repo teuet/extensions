@@ -125,9 +125,11 @@ func newHarness(t *testing.T, stubGit bool) func(any, ...step) reply {
 			Kind         string   `json:"kind"`
 			Version      string   `json:"contract_version"`
 			Capabilities []string `json:"capabilities"`
+			Deliveries   []string `json:"deliveries"`
 		}
 		if json.Unmarshal([]byte(lines[0]), &hs) != nil || hs.Kind != "publisher" || hs.Version != "1.0" ||
-			!reflect.DeepEqual(hs.Capabilities, []string{"publish", "query", "withdraw"}) {
+			!reflect.DeepEqual(hs.Capabilities, []string{"publish", "query", "withdraw"}) ||
+			!reflect.DeepEqual(hs.Deliveries, []string{"commit"}) {
 			t.Fatalf("invalid handshake %s", lines[0])
 		}
 		var got reply
@@ -179,9 +181,25 @@ func listPull(pr string) step {
 
 func getPull(pr string) step { return apiStep(200, pr, "GET", "pulls/7") }
 
-func publishRequest(commit string) request {
-	return request{Op: "publish", ID: opID, Target: target, Repository: "local", Commit: commit,
-		Base: strings.Repeat("c", 40), DeliverySHA: strings.Repeat("d", 64)}
+func publishRequest(id string) request {
+	return publishFrom("local", id)
+}
+
+func publishFrom(repository, id string) request {
+	return request{Op: "publish", ID: opID, Target: target, Delivery: &delivery{SHA256: strings.Repeat("d", 64),
+		Commit: &commit{Repository: repository, ID: id, Base: strings.Repeat("c", 40)}}}
+}
+
+func fetchStep(branch string) step {
+	return gitStep("", "fetch", "--no-tags", "--no-prune", "--no-prune-tags", "--no-write-fetch-head",
+		"--no-recurse-submodules", "--refmap=", remote, "refs/heads/"+branch)
+}
+
+func commitStep(id string) step { return gitStep("commit\n", "cat-file", "-t", id) }
+
+// observeSteps are the commands that find and fetch the commit an open pull request holds.
+func observeSteps(id string) []step {
+	return []step{gitStep(id+"\trefs/heads/"+head+"\n", "ls-remote", remote, "refs/heads/"+head), fetchStep(head), commitStep(id)}
 }
 
 func pushStep(expected, commit string) step {
@@ -218,19 +236,23 @@ func TestPublishLifecycle(t *testing.T) {
 
 	// Each call starts a new process and can recover the change without the first reply.
 	query := request{Op: "query", ID: opID, Target: target, Repository: "local"}
-	expect(t, call(query, base, listPull(open)), submitted)
+	holds := func(id string) reply { return reply{State: "submitted", ExternalRef: url, ObservedCommit: id} }
+	expect(t, call(query, append([]step{base, listPull(open)}, observeSteps(first)...)...), holds(first))
 	expect(t, call(publishRequest(first), base, listPull(open)), submitted)
 	otherTarget := publishRequest(first)
 	otherTarget.Target = "alice/project:release/next"
 	expect(t, call(otherTarget, checkBranch("release/next"), listPull(open)), submitted)
-	object := gitStep("commit\n", "cat-file", "-t", first)
+	object := commitStep(first)
 	expect(t, call(publishRequest(second), base, listPull(open), object, pushStep(first, second)), submitted)
 
 	rejected := reply{State: "rejected", ExternalRef: url, Reason: "pull request closed"}
 	expect(t, call(publishRequest(second), base, listPull(closed)), rejected)
 	query.ExternalRef = url
-	expect(t, call(query, base, getPull(open)), submitted)
-	expect(t, call(query, base, apiStep(404, "", "GET", "pulls/7"), listPull(open)), submitted)
+	// Git already has the new commit while the API still names the one before it.
+	expect(t, call(query, append([]step{base, getPull(open)}, observeSteps(second)...)...), holds(second))
+	expect(t, call(query, append([]step{base, apiStep(404, "", "GET", "pulls/7"), listPull(open)}, observeSteps(first)...)...), holds(first))
+	noBranch := gitStep("", "ls-remote", remote, "refs/heads/"+head)
+	wantError(t, call(query, base, getPull(open), noBranch), "transient", 0)
 	expect(t, call(query, base, getPull(closed)), rejected)
 	expect(t, call(query, base, apiStep(404, "", "GET", "pulls/7"), listPull("")),
 		reply{State: "unknown", Reason: "no pull request for this delivery"})
@@ -257,8 +279,9 @@ func TestQueryRetargetedPullRequest(t *testing.T) {
 	call := newHarness(t, true)
 	req := request{Op: "query", ID: opID, Target: target, Repository: "local", ExternalRef: url}
 	base := checkBranch("main")
-	expect(t, call(req, base, getPull(pullJSON("open", first, "release/next", ""))),
-		reply{State: "submitted", ExternalRef: url})
+	open := getPull(pullJSON("open", first, "release/next", ""))
+	expect(t, call(req, append([]step{base, open}, observeSteps(first)...)...),
+		reply{State: "submitted", ExternalRef: url, ObservedCommit: first})
 	expect(t, call(req, base, getPull(pullJSON("closed", first, "release/next", second))),
 		reply{State: "unknown", ExternalRef: url, Reason: "pull request merged into another base branch"})
 }
@@ -279,10 +302,8 @@ func TestWithdraw(t *testing.T) {
 	failedClose := apiStep(409, "", "PATCH", "pulls/7", "-f", "state=closed")
 	merged := getPull(pullJSON("closed", first, "main", second))
 	req.Repository = "local"
-	fetch := gitStep("", "fetch", "--no-tags", "--no-prune", "--no-prune-tags", "--no-write-fetch-head",
-		"--no-recurse-submodules", "--refmap=", remote, "refs/heads/main")
-	object := gitStep("commit\n", "cat-file", "-t", second)
-	committed := reply{State: "committed", ExternalRef: url, ResultRef: url, ObservedCommit: second}
+	fetch, object := fetchStep("main"), commitStep(second)
+	committed := reply{State: "committed", ExternalRef: url, ResultRef: second, ObservedCommit: second}
 	expect(t, call(req, base, open, failedClose, merged, fetch, object), committed)
 	expect(t, call(publishRequest(first), base, listPull(pullJSON("closed", first, "main", second)), fetch, object), committed)
 	req.Repository = ""
@@ -313,7 +334,10 @@ func TestErrorsAndValidation(t *testing.T) {
 		{Op: "query", Target: target, Repository: "local"},
 		{Op: "query", ID: opID, Target: target},
 		{Op: "withdraw", ID: opID, Target: target},
-		{Op: "publish", ID: opID, Target: target, Repository: "local", Commit: "main"},
+		{Op: "publish", ID: opID, Target: target},
+		{Op: "publish", ID: opID, Target: target, Delivery: &delivery{SHA256: strings.Repeat("d", 64)}},
+		publishFrom("", first),
+		publishFrom("local", "main"),
 		{Op: "query", ID: opID, Target: target, Repository: "local", ExternalRef: "https://example.invalid/alice/project/pull/7"},
 		{Op: "query", ID: opID, Target: target, Repository: "local", ExternalRef: "https://github.com/alice/other/pull/7"},
 		{Op: "alice", ID: opID, Target: target},
@@ -413,7 +437,7 @@ func TestMergedFetchLeavesRepositoryUntouched(t *testing.T) {
 				headCommit = observed
 			}
 			expect(t, newHarness(t, false)(query, listPull(pullJSON("closed", headCommit, "main", observed))),
-				reply{State: "committed", ObservedCommit: observed, ExternalRef: url, ResultRef: url})
+				reply{State: "committed", ObservedCommit: observed, ExternalRef: url, ResultRef: observed})
 			if kind := run(local, "cat-file", "-t", observed); kind != "commit" {
 				t.Fatalf("fetched object type %q", kind)
 			}
@@ -434,8 +458,7 @@ func TestPublishLeaseAgainstLocalRemote(t *testing.T) {
 	tree := run(local, "mktree")
 	initial := run(local, "commit-tree", tree, "-m", "Initial delivery")
 	next := run(local, "commit-tree", tree, "-m", "Next delivery")
-	req := publishRequest(initial)
-	req.Repository = local
+	req := publishFrom(local, initial)
 	call := newHarness(t, false)
 	pr := pullJSON("open", initial, "main", "")
 	create := apiStep(201, pr, "POST", "pulls", "-f", "head="+head, "-f", "base=main", "-f", "title=Initial delivery",
@@ -450,7 +473,7 @@ func TestPublishLeaseAgainstLocalRemote(t *testing.T) {
 	ref := "refs/heads/" + head
 	other := run(bare, "commit-tree", run(bare, "mktree"), "-m", "Another writer")
 	run(bare, "update-ref", ref, other)
-	req.Commit = next
+	req = publishFrom(local, next)
 	wantError(t, call(req, listPull(pr)), "transient", 0)
 	if actual := run(bare, "rev-parse", ref); actual != other {
 		t.Fatalf("lease failed to protect remote tip %s", actual)
@@ -458,6 +481,18 @@ func TestPublishLeaseAgainstLocalRemote(t *testing.T) {
 	wantError(t, call(req, listPull(pullJSON("open", other, "main", ""))), "invalid", 0)
 	if actual := run(bare, "rev-parse", ref); actual != other {
 		t.Fatalf("publisher overwrote the remote tip with %s", actual)
+	}
+}
+
+func TestQueryFetchesCommitAddedToOpenPullRequest(t *testing.T) {
+	local, bare, run := localGit(t)
+	added := run(bare, "commit-tree", run(bare, "mktree"), "-m", "Add a commit on the pull request")
+	run(bare, "update-ref", "refs/heads/"+head, added)
+	query := request{Op: "query", ID: opID, Target: target, Repository: local}
+	expect(t, newHarness(t, false)(query, listPull(pullJSON("open", first, "main", ""))),
+		reply{State: "submitted", ExternalRef: url, ObservedCommit: added})
+	if kind := run(local, "cat-file", "-t", added); kind != "commit" {
+		t.Fatalf("fetched object type %q", kind)
 	}
 }
 
