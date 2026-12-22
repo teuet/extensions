@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "name": "apprise",
+      "repo": "https://github.com/caronc/apprise",
+      "ref": "907757061745bbaf981923619f47dc3272b09735",
+      "maintainer": "teuet",
+      "license": "BSD-2-Clause",
+      "contracts": ["notifier"],
+      "tested_releases": [],
+      "permissions": ["read private destination configuration", "write local delivery log", "send to configured push destinations"],
+      "status": "experimental",
+      "recipe": "recipes/apprise.md"
+    },
+    {
+      "name": "phone",
+      "repo": "https://github.com/teuet/teuet",
+      "ref": "288ff705cc778e6c4a14acf17b543032a9af13fe",
+      "maintainer": "teuet",
+      "license": "Apache-2.0",
+      "contracts": ["HTTP API v1", "action tokens"],
+      "tested_releases": [],
+      "permissions": ["sign in as the addressed human", "answer the Ask", "read own action results"],
+      "status": "experimental",
+      "recipe": "recipes/phone.md"
+    },
+    {
+      "name": "native-l3",
+      "repo": "https://github.com/teuet/teuet",
+      "ref": "288ff705cc778e6c4a14acf17b543032a9af13fe",
+      "maintainer": "teuet",
+      "license": "Apache-2.0",
+      "contracts": ["message verifier", "HTTP API v1"],
+      "tested_releases": [],
+      "permissions": ["read authenticated chat messages and pairings", "submit relayed writes with member L3 authority"],
+      "status": "experimental",
+      "recipe": "recipes/native-l3.md"
+    },
+    {
+      "name": "scheduled-brief",
+      "repo": "https://github.com/teuet/teuet",
+      "ref": "288ff705cc778e6c4a14acf17b543032a9af13fe",
+      "maintainer": "teuet",
+      "license": "Apache-2.0",
+      "contracts": ["operator MCP 2024-11-05", "HTTP API v1 views"],
+      "tested_releases": [],
+      "permissions": ["read progress and attention with an operator credential", "write a local brief"],
+      "status": "experimental",
+      "recipe": "recipes/scheduled-brief.md"
+    }
+  ]
+}
