@@ -31,9 +31,11 @@ teuet repo add --external site --target "github-release=github.com/alice/site"
 
 Add the repository ID with an empty path to `repo_roots` in the node's
 `node.json`: `{"<REPO_ID>": ""}`. A running node applies it at its next
-heartbeat. The pinned revision refuses a delivery whose files contain what its
-secret scan matches, which includes web addresses, email addresses, IP
-addresses and absolute paths such as `/home/...`.
+heartbeat.
+
+A file with a token, a key or a password-like value refuses the whole
+delivery. Email addresses, internal addresses and absolute local paths are
+listed for the reviewer, who judges each before the files leave.
 
 ## Approve a delivery
 
