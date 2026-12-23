@@ -8,7 +8,7 @@
       "maintainer": "teuet",
       "license": "BSD-2-Clause",
       "contracts": ["notifier"],
-      "tested_releases": ["v0.2.0"],
+      "tested_releases": ["v0.2.0", "v0.3.0"],
       "permissions": ["read private destination configuration", "write local delivery log", "send to configured push destinations"],
       "status": "tested",
       "recipe": "recipes/apprise.md"
@@ -16,11 +16,11 @@
     {
       "name": "phone",
       "repo": "https://github.com/teuet/teuet",
-      "ref": "efb1dc693b787e628822e13ee7783e3841dd89e4",
+      "ref": "074329dba4de8f9ad71feebd1f36810bd2c25742",
       "maintainer": "teuet",
       "license": "Apache-2.0",
       "contracts": ["HTTP API v1", "action tokens"],
-      "tested_releases": ["v0.2.0"],
+      "tested_releases": ["v0.2.0", "v0.3.0"],
       "permissions": ["sign in as the addressed human", "answer the Ask", "read own action results"],
       "status": "tested",
       "recipe": "recipes/phone.md"
@@ -28,11 +28,11 @@
     {
       "name": "native-l3",
       "repo": "https://github.com/teuet/teuet",
-      "ref": "efb1dc693b787e628822e13ee7783e3841dd89e4",
+      "ref": "074329dba4de8f9ad71feebd1f36810bd2c25742",
       "maintainer": "teuet",
       "license": "Apache-2.0",
       "contracts": ["message verifier", "HTTP API v1"],
-      "tested_releases": ["v0.2.0"],
+      "tested_releases": ["v0.2.0", "v0.3.0"],
       "permissions": ["read authenticated chat messages and pairings", "submit relayed writes with member L3 authority"],
       "status": "tested",
       "recipe": "recipes/native-l3.md"
@@ -40,11 +40,11 @@
     {
       "name": "scheduled-brief",
       "repo": "https://github.com/teuet/teuet",
-      "ref": "efb1dc693b787e628822e13ee7783e3841dd89e4",
+      "ref": "074329dba4de8f9ad71feebd1f36810bd2c25742",
       "maintainer": "teuet",
       "license": "Apache-2.0",
       "contracts": ["operator MCP 2024-11-05", "HTTP API v1 views"],
-      "tested_releases": ["v0.2.0"],
+      "tested_releases": ["v0.2.0", "v0.3.0"],
       "permissions": ["read progress and attention with an operator credential", "write a local brief"],
       "status": "tested",
       "recipe": "recipes/scheduled-brief.md"
@@ -52,25 +52,25 @@
     {
       "name": "github-pull-request",
       "repo": "https://github.com/teuet/teuet",
-      "ref": "0e35dbec96bc41ed8863c287d77a4dcb367cf127",
+      "ref": "074329dba4de8f9ad71feebd1f36810bd2c25742",
       "maintainer": "teuet",
       "license": "Apache-2.0",
       "contracts": ["publisher 1.0"],
-      "tested_releases": [],
+      "tested_releases": ["v0.3.0"],
       "permissions": ["read and write contents of the configured GitHub repository", "read and write pull requests in the configured GitHub repository"],
-      "status": "experimental",
+      "status": "tested",
       "recipe": "recipes/github-pull-request.md"
     },
     {
       "name": "github-release",
       "repo": "https://github.com/teuet/teuet",
-      "ref": "0e35dbec96bc41ed8863c287d77a4dcb367cf127",
+      "ref": "074329dba4de8f9ad71feebd1f36810bd2c25742",
       "maintainer": "teuet",
       "license": "Apache-2.0",
       "contracts": ["publisher 1.0"],
-      "tested_releases": [],
+      "tested_releases": ["v0.3.0"],
       "permissions": ["read and write contents and releases of the configured GitHub repository"],
-      "status": "experimental",
+      "status": "tested",
       "recipe": "recipes/github-release.md"
     }
   ]

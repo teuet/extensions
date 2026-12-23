@@ -1,7 +1,7 @@
 # Publish deliveries as GitHub pull requests
 
-This experimental recipe uses the publisher 1.0 contract from the pinned
-teuet revision in the index. The publisher takes deliveries of commits. Install
+This recipe uses the publisher 1.0 contract and needs teuet v0.3.0 or later.
+The publisher takes deliveries of commits. Install
 the command on every node that serves the repository. Build from the extensions
 checkout with Go 1.22 or later.
 
@@ -21,8 +21,8 @@ Repository rules must allow the account to manage the `teuet/*` branches.
 Deliveries that change GitHub Actions workflow files also need
 **Workflows: Read and write**.
 
-Use a teuet build that supports publisher bindings. When adding the
-repository, include the binding in the usual `teuet repo add` command.
+When adding the repository, include the binding in the usual
+`teuet repo add` command.
 
 ```sh
 teuet repo add --target "refs/heads/<branch>:github-pull-request=<owner>/<repository>:<branch>"

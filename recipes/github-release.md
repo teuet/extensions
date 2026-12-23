@@ -1,7 +1,7 @@
 # Publish delivered files as a GitHub release
 
-This experimental recipe uses the publisher 1.0 contract from the pinned
-teuet revision in the index. The publisher takes deliveries of files. Its
+This recipe uses the publisher 1.0 contract and needs teuet v0.3.0 or later.
+The publisher takes deliveries of files. Its
 tests run against a fake server. Two deliveries went through teuet and the real
 GitHub with it: one published as delivered, and one whose asset was replaced
 before publishing, which teuet noticed and reviewed again.
